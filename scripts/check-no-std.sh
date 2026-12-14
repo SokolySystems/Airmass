@@ -8,6 +8,7 @@ for target in \
     wasm32-unknown-unknown; do
     cargo check --locked \
         -p airmass-aero-link \
+        -p airmass-awc \
         -p airmass-core \
         -p airmass-geojson \
         -p airmass \

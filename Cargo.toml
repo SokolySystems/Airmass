@@ -10,6 +10,7 @@ license = "MIT"
 members = [
     ".",
     "crates/airmass-aero-link",
+    "crates/airmass-awc",
     "crates/airmass-core",
     "crates/airmass-geojson",
 ]
