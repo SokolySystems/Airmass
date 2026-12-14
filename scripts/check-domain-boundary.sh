@@ -58,24 +58,24 @@ find src crates -type f -name '*.rs' -exec sh -c '
 ' sh {} +
 
 core_tree=$(cargo tree --locked -p airmass-core --no-default-features --prefix none)
-if printf '%s\n' "$core_tree" | grep -qE '^(aero-link|airmass-aero-link) '; then
+if printf '%s\n' "$core_tree" | grep -qE '^(aero-link|airmass-aero-link|airmass-awc) '; then
     fail 'airmass-core must not depend on a source adapter or link service.'
 fi
 
 root_tree=$(cargo tree --locked -p airmass --no-default-features --prefix none)
-if printf '%s\n' "$root_tree" | grep -qE '^(aero-link|airmass-aero-link) '; then
+if printf '%s\n' "$root_tree" | grep -qE '^(aero-link|airmass-aero-link|airmass-awc) '; then
     fail 'the default Airmass build must not include a source adapter.'
 fi
 
 feature_tree=$(cargo tree --locked -p airmass-geojson --no-default-features \
     --edges normal,build --prefix none)
 if printf '%s\n' "$feature_tree" | grep -qE \
-    '^(aero-link|airmass-aero-link|serde_json) '; then
+    '^(aero-link|airmass-aero-link|airmass-awc|serde_json) '; then
     fail 'the default feature adapter must not include a source adapter, link service, or GeoJSON encoder.'
 fi
 
 feature_all_tree=$(cargo tree --locked -p airmass-geojson --all-features --prefix none)
-if printf '%s\n' "$feature_all_tree" | grep -qE '^(aero-link|airmass-aero-link) '; then
+if printf '%s\n' "$feature_all_tree" | grep -qE '^(aero-link|airmass-aero-link|airmass-awc) '; then
     fail 'the feature adapter must not depend on a source adapter or link service.'
 fi
 

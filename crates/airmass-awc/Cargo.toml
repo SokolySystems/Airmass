@@ -1,0 +1,20 @@
+[package]
+name = "airmass-awc"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Maps AWC Data API payloads and raw aviation text reports to Airmass ingress"
+license = "MIT"
+
+[features]
+default = []
+std = ["airmass-core/std", "serde/std", "serde_json/std", "thiserror/std"]
+
+[dependencies]
+airmass-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { version = "1.0", default-features = false, features = ["alloc", "float_roundtrip"] }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
