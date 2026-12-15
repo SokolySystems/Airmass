@@ -249,11 +249,36 @@ pub fn metars_json_to_ingress(
 }
 
 fn derive_flight_category(metar: &AwcMetar) -> Option<FlightCategory> {
+    let raw = metar.raw_ob.trim();
+    if !raw.is_empty() && airmass_core::has_indeterminate_ceiling(raw) {
+        return None;
+    }
+    if metar
+        .clouds
+        .iter()
+        .any(|c| matches!(c.cover.as_str(), "BKN" | "OVC" | "VV") && c.base.is_none())
+    {
+        return None;
+    }
+    if !raw.is_empty()
+        && let Some(cat) = FlightCategory::from_metar_text(raw)
+    {
+        return Some(cat);
+    }
     let visib = metar.visib.as_deref().and_then(parse_visib_sm)?;
     let miles = miles_from_f64(visib)?;
     let ceiling = match metar.effective_ceiling_ft() {
-        Some(ft) if ft >= 0 => Ceiling::Height(u32::try_from(ft).unwrap_or(0)),
-        _ => Ceiling::NoCeiling,
+        Some(ft) if ft >= 0 => Ceiling::Height(u32::try_from(ft).ok()?),
+        _ if metar.clouds.iter().any(|c| {
+            matches!(
+                c.cover.as_str(),
+                "CLR" | "SKC" | "NSC" | "NCD" | "CAVOK" | "FEW" | "SCT"
+            )
+        }) =>
+        {
+            Ceiling::NoCeiling
+        }
+        _ => return None,
     };
     Some(FlightCategory::from_conditions(ceiling, miles))
 }

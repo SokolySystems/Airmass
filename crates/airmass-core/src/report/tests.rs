@@ -63,3 +63,43 @@ fn a_report_time_rejects_each_out_of_range_field() {
         Some((31, 23, 59))
     );
 }
+
+#[test]
+fn metar_text_parser_fails_closed_on_missing_or_indeterminate_groups() {
+    assert_eq!(
+        FlightCategory::from_metar_text("KJFK 141051Z 27012KT 10SM VV///"),
+        None
+    );
+    assert_eq!(
+        FlightCategory::from_metar_text("KTEB 141051Z 27012KT CLR"),
+        None
+    );
+    assert_eq!(
+        FlightCategory::from_metar_text("KEWR 141051Z 27012KT 10SM"),
+        None
+    );
+    assert_eq!(
+        FlightCategory::from_metar_text("KEWR 141051Z 27012KT 10SM BKN///"),
+        None
+    );
+    assert_eq!(
+        FlightCategory::from_metar_text("KEWR 141051Z 27012KT 10SM OVC///"),
+        None
+    );
+    assert_eq!(
+        FlightCategory::from_metar_text("KDOV 141051Z 27012KT 1 1/2SM BR BKN010"),
+        Some(FlightCategory::Ifr)
+    );
+    assert_eq!(
+        FlightCategory::from_metar_text("KJFK 141051Z 27012KT 10SM SKC"),
+        Some(FlightCategory::Vfr)
+    );
+    assert_eq!(
+        FlightCategory::from_metar_text("KJFK 141051Z 27012KT 10SM SKC RMK VIS 1/2SM BKN002"),
+        Some(FlightCategory::Vfr)
+    );
+    assert_eq!(
+        FlightCategory::from_metar_text("KTEB 141051Z 27012KT CAVOK"),
+        Some(FlightCategory::Vfr)
+    );
+}

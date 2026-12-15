@@ -174,6 +174,15 @@ impl FlightCategory {
         )
     }
 
+    /// Derive the flight category directly from METAR/SPECI text groups.
+    ///
+    /// Returns [`None`] when visibility, sky condition, or ceiling height is missing
+    /// or indeterminate (e.g. `VV///` or `CLR` without visibility).
+    #[must_use]
+    pub fn from_metar_text(text: &str) -> Option<Self> {
+        crate::metar::flight_category_from_metar_text(text)
+    }
+
     fn from_ceiling(ceiling: Ceiling) -> Self {
         let Ceiling::Height(feet) = ceiling else {
             return Self::Vfr;

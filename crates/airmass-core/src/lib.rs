@@ -13,6 +13,7 @@ mod advisory;
 mod field;
 mod identity;
 mod ingress;
+mod metar;
 mod product;
 mod provenance;
 mod report;
@@ -37,6 +38,7 @@ pub use ingress::{
     CURRENT_WEATHER_INGRESS_SCHEMA_VERSION, WeatherIngress, WeatherIngressEvent,
     WeatherIngressHeader,
 };
+pub use metar::{flight_category_from_metar_text, has_indeterminate_ceiling};
 pub use product::{
     Cancellation, CancellationReason, ProductIssueTime, WeatherPayload, WeatherProduct,
 };

@@ -1,8 +1,12 @@
 //! Unit and Airmass store ingestion tests for `airmass-awc`.
 
+extern crate alloc;
+
+use alloc::format;
+
 use airmass_core::{
-    EvaluationTime, FlightCategory, MonotonicTime, ProducerInstanceId, SourceEpoch, UtcTime,
-    WeatherStore,
+    EvaluationTime, FieldState, FlightCategory, MonotonicTime, ProducerInstanceId, SourceEpoch,
+    UtcTime, WeatherStore,
 };
 
 use crate::{
@@ -93,4 +97,58 @@ fn metars_and_sigmets_feed_airmass_store_end_to_end() {
         kewr.flight_category().as_present().map(|c| c.value),
         Some(FlightCategory::Ifr)
     );
+}
+
+#[test]
+fn awc_parser_and_ingress_fail_closed_on_incomplete_metars() {
+    let mixed = parse_raw_metar("KDOV 141051Z 27012KT 1 1/2SM BR BKN010").unwrap();
+    assert_eq!(mixed.visib.as_deref(), Some("1 1/2"));
+    assert!((parse_visib_m(mixed.visib.as_deref()).unwrap() - 2_414.016).abs() < 1.0);
+
+    let obs_s: i64 = 1_765_000_000;
+    let now = EvaluationTime::new(
+        UtcTime::from_unix_millis((obs_s + 60) * 1_000),
+        MonotonicTime::from_micros(60_000_000),
+    );
+    let rows = format!(
+        r#"[
+          {{"icaoId":"KJFK","lat":40.64,"lon":-73.78,"elev":4.0,"obsTime":{obs_s},"visib":"10+","clouds":[{{"cover":"VV"}}],"rawOb":"KJFK 141051Z 27012KT 10SM VV///"}},
+          {{"icaoId":"KLGA","lat":40.78,"lon":-73.87,"elev":6.0,"obsTime":{obs_s},"visib":"10+","clouds":null,"rawOb":"KLGA 141051Z 27012KT 10SM VV///"}},
+          {{"icaoId":"KTEB","lat":40.85,"lon":-74.06,"elev":2.7,"obsTime":{obs_s},"visib":null,"clouds":[{{"cover":"CLR"}}],"rawOb":"KTEB 141051Z 27012KT CLR"}},
+          {{"icaoId":"KCDW","lat":40.88,"lon":-74.28,"elev":52.0,"obsTime":{obs_s},"visib":"10+","clouds":null,"rawOb":"KCDW 141051Z 27012KT 10SM"}},
+          {{"icaoId":"KDOV","lat":39.13,"lon":-75.47,"elev":9.0,"obsTime":{obs_s},"visib":"1.5","clouds":[{{"cover":"BKN","base":1000}}],"rawOb":"KDOV 141051Z 27012KT 1 1/2SM BR BKN010"}},
+          {{"icaoId":"KMMU","lat":40.80,"lon":-74.41,"elev":57.0,"obsTime":{obs_s},"visib":"10+","clouds":null,"rawOb":"KMMU 141051Z 27012KT 10SM SKC"}}
+        ]"#
+    );
+    let mut store = WeatherStore::new(Default::default(), ProducerInstanceId::new(1)).unwrap();
+    let epoch = SourceEpoch::new(1);
+    for ing in metars_json_to_ingress(rows.as_bytes(), "awc", epoch, "https-awc", now).unwrap() {
+        store.accept(ing, now).unwrap();
+    }
+    let handle = store.capture();
+    let cat_for = |icao: &str| -> Option<FlightCategory> {
+        handle
+            .envelope()
+            .snapshot()
+            .products()
+            .iter()
+            .find_map(|p| {
+                let val = p.state().available()?.typed_value().as_present()?;
+                let rep = val.value.text_reports()?.iter().find(|r| {
+                    r.station_id()
+                        .as_present()
+                        .is_some_and(|s| s.value.as_str() == icao)
+                })?;
+                match rep.flight_category() {
+                    FieldState::Present(f) => Some(f.value),
+                    FieldState::Absent(_) => None,
+                }
+            })
+    };
+    assert_eq!(cat_for("KJFK"), None);
+    assert_eq!(cat_for("KLGA"), None);
+    assert_eq!(cat_for("KTEB"), None);
+    assert_eq!(cat_for("KCDW"), None);
+    assert_eq!(cat_for("KDOV"), Some(FlightCategory::Ifr));
+    assert_eq!(cat_for("KMMU"), Some(FlightCategory::Vfr));
 }
