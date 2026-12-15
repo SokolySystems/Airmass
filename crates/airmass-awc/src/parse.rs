@@ -18,7 +18,27 @@ pub(crate) fn parse_visib_sm(raw: &str) -> Option<f64> {
     if trimmed.is_empty() {
         return None;
     }
-    let clean = trimmed.trim_end_matches('+');
+    let clean = trimmed
+        .trim_end_matches("SM")
+        .trim()
+        .trim_start_matches(['M', 'P'])
+        .trim_end_matches('+')
+        .trim();
+    if clean.is_empty() {
+        return None;
+    }
+    let mut parts = clean.split_ascii_whitespace();
+    let first = parts.next()?;
+    if let Some(second) = parts.next() {
+        if parts.next().is_some() {
+            return None;
+        }
+        let whole: f64 = first.parse().ok()?;
+        let (num_s, den_s) = second.split_once('/')?;
+        let n: f64 = num_s.parse().ok()?;
+        let d: f64 = den_s.parse().ok()?;
+        return (whole >= 0.0 && d > 0.0).then_some(whole + n / d);
+    }
     if let Some((num, den)) = clean.split_once('/') {
         let n: f64 = num.trim().parse().ok()?;
         let d: f64 = den.trim().parse().ok()?;
@@ -149,11 +169,13 @@ pub fn parse_raw_metar(raw: &str) -> Result<AwcMetar, AwcError> {
             detail: "missing 4-character ICAO station identifier".into(),
         })?;
     let mut metar = blank_metar(icao, raw);
+    let mut previous: Option<&str> = None;
     for &tok in tokens.get(idx.wrapping_add(1)..).unwrap_or(&[]) {
         if tok == "RMK" {
             break;
         }
-        apply_metar_token(tok, &mut metar);
+        apply_metar_token(tok, previous, &mut metar);
+        previous = Some(tok);
     }
     metar.ceiling = metar
         .clouds
@@ -186,10 +208,15 @@ fn blank_metar(icao: &str, raw: &str) -> AwcMetar {
     }
 }
 
-fn apply_metar_token(tok: &str, m: &mut AwcMetar) {
+fn apply_metar_token(tok: &str, previous: Option<&str>, m: &mut AwcMetar) {
     if tok == "CAVOK" {
         m.visib = Some("10+".to_owned());
         m.clouds.clear();
+        m.clouds.push(AwcCloudLayer {
+            cover: "CLR".to_owned(),
+            base: None,
+            cloud_type: None,
+        });
         return;
     }
     if tok.ends_with("KT") || tok.ends_with("MPS") {
@@ -197,7 +224,15 @@ fn apply_metar_token(tok: &str, m: &mut AwcMetar) {
         return;
     }
     if let Some(sm) = tok.strip_suffix("SM") {
-        m.visib = Some(sm.to_owned());
+        let combined = if sm.contains('/')
+            && let Some(prev) =
+                previous.filter(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+        {
+            format!("{prev} {sm}")
+        } else {
+            sm.to_owned()
+        };
+        m.visib = Some(combined);
         return;
     }
     if tok.len() == 4 && tok.chars().all(|c| c.is_ascii_digit()) {
@@ -299,11 +334,23 @@ fn parse_temp_dewp_token(tok: &str) -> Option<(f64, f64)> {
 
 fn parse_cloud_token(tok: &str) -> Option<AwcCloudLayer> {
     if matches!(tok, "CLR" | "SKC" | "NSC" | "NCD") {
-        return None;
+        return Some(AwcCloudLayer {
+            cover: tok.to_owned(),
+            base: None,
+            cloud_type: None,
+        });
     }
     for prefix in ["FEW", "SCT", "BKN", "OVC", "VV"] {
         if let Some(rest) = tok.strip_prefix(prefix) {
             let digits = rest.get(0..3)?;
+            if digits == "///" {
+                let suffix = rest.get(3..).filter(|s| !s.is_empty()).map(str::to_owned);
+                return Some(AwcCloudLayer {
+                    cover: prefix.to_owned(),
+                    base: None,
+                    cloud_type: suffix,
+                });
+            }
             let hundreds: i32 = digits.parse().ok()?;
             let suffix = rest.get(3..).filter(|s| !s.is_empty()).map(str::to_owned);
             return Some(AwcCloudLayer {
